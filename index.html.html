@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>새싹반 3D 가상 미술관</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Noto Sans KR', 'Inter', sans-serif; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #14110f; color: #1c1917; }
+    canvas { display: block; outline: none; }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(217, 119, 6, 0.28);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      color: #1c1917;
+    }
+    .gold-text {
+      color: #92400e;
+      text-shadow: none;
+    }
+    .reel-select {
+      appearance: none;
+      background: #f5f5f4;
+      border: 1px solid #d6d3d1;
+      color: #78350f;
+    }
+    /* 스크롤바 스타일 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f5f5f4; }
+    ::-webkit-scrollbar-thumb { background: #d6d3d1; border-radius: 999px; }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- ================= 1. 시작 화면 (비밀문구 입력) ================= -->
+  <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[radial-gradient(circle_at_center,_#2c241b_0%,_#120f0c_75%)]">
+    <div class="w-full max-w-md rounded-2xl p-8 glass-panel text-center">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-amber-100 border border-amber-300 mb-4">
+        <span class="text-2xl">🏛️</span>
+      </div>
+      <h1 class="text-2xl font-bold gold-text mb-2">새싹반 3D 가상 미술관</h1>
+      <p class="text-sm text-stone-600 mb-6">비밀문구를 입력해주세요</p>
+
+      <input
+        id="passphrase-input"
+        type="text"
+        placeholder="비밀문구 입력"
+        autocomplete="off"
+        class="w-full px-4 py-3 rounded-xl bg-stone-50 border border-stone-300 text-center text-lg text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/50 mb-3"
+      />
+      <p id="login-error" class="text-xs text-rose-600 h-4 mb-3"></p>
+
+      <button
+        id="login-btn"
+        class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 hover:from-amber-500 hover:to-amber-400 text-white font-bold text-base shadow-md transition transform active:scale-95"
+      >
+        입장하기
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= 2. 학생 캐릭터 커스터마이징 화면 (컴팩트 중앙 카드형) ================= -->
+  <div id="custom-screen" class="fixed inset-0 z-40 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-4xl h-[min(640px,90vh)] rounded-2xl overflow-hidden glass-panel shadow-2xl flex flex-col md:flex-row">
+      <!-- 왼쪽: 3D 캐릭터 미리보기 -->
+      <div class="relative w-full md:w-[44%] h-[240px] md:h-full bg-gradient-to-b from-stone-100 to-stone-200 flex items-center justify-center shrink-0">
+        <div id="preview-canvas-container" class="w-full h-full"></div>
+        <div class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 border border-stone-300 text-[11px] text-stone-700 shadow-sm">
+          드래그하여 회전
+        </div>
+        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-white/90 border border-stone-300 text-xs font-bold gold-text shadow-sm" id="preview-label">
+          1번 학생
+        </div>
+      </div>
+
+      <!-- 오른쪽: 커스터마이징 옵션 -->
+      <div class="w-full md:w-[56%] flex-1 p-5 md:p-7 overflow-y-auto bg-white border-t md:border-t-0 md:border-l border-stone-200 flex flex-col justify-between">
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-xl font-bold gold-text mb-0.5">캐릭터 꾸미기</h2>
+            <p class="text-xs text-stone-500">번호와 의상을 선택해 미술관에 입장하세요.</p>
+          </div>
+
+          <!-- 1. 번호 선택 (1~23번) -->
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1.5">1. 번호 선택 (1번 ~ 23번)</label>
+            <select id="student-number-select" class="w-full px-3 py-2 rounded-xl reel-select text-center text-base font-bold focus:outline-none">
+            </select>
+          </div>
+
+          <!-- 2. 모자 선택 -->
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1.5">2. 모자 선택</label>
+            <div class="grid grid-cols-4 gap-2" id="hat-options">
+              <button data-hat="none" class="hat-btn py-2 rounded-xl border border-amber-500 bg-amber-100 text-amber-900 text-xs font-semibold transition">없음</button>
+              <button data-hat="cone" class="hat-btn py-2 rounded-xl border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition">뾰족모자</button>
+              <button data-hat="round" class="hat-btn py-2 rounded-xl border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition">둥근모자</button>
+              <button data-hat="sprout" class="hat-btn py-2 rounded-xl border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition">새싹</button>
+            </div>
+          </div>
+
+          <!-- 3. 상의 색깔 선택 -->
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1.5">3. 상의 색깔</label>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <input type="color" id="top-color-picker" value="#3b82f6" class="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0" />
+              <div class="flex gap-1.5 flex-wrap" id="top-color-presets"></div>
+            </div>
+          </div>
+
+          <!-- 4. 하의 선택 및 색깔 -->
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1.5">4. 하의 선택 (치마 / 바지) & 색깔</label>
+            <div class="flex gap-2 mb-2.5">
+              <button id="bottom-pants-btn" data-bottom="pants" class="bottom-btn flex-1 py-2 rounded-xl border border-amber-500 bg-amber-100 text-amber-900 text-xs font-semibold">바지</button>
+              <button id="bottom-skirt-btn" data-bottom="skirt" class="bottom-btn flex-1 py-2 rounded-xl border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium">치마</button>
+            </div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <input type="color" id="bottom-color-picker" value="#334155" class="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0" />
+              <div class="flex gap-1.5 flex-wrap" id="bottom-color-presets"></div>
+            </div>
+          </div>
+        </div>
+
+        <button id="enter-museum-btn"
+          class="w-full mt-5 py-3 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 hover:from-amber-500 hover:to-amber-400 text-white font-bold text-base shadow-md transition transform active:scale-95">
+          미술관 입장
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 3. 3D 미술관 메인 화면 ================= -->
+  <div id="museum-screen" class="fixed inset-0 hidden">
+    <div id="museum-canvas-container" class="w-full h-full"></div>
+
+    <!-- 상단 좌측: 내 정보 배지 -->
+    <div class="fixed top-4 left-4 z-20 glass-panel rounded-xl px-4 py-2.5 flex items-center gap-3">
+      <div id="role-badge" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
+      <div>
+        <div id="user-display-name" class="text-sm font-bold gold-text">선생님</div>
+        <div class="text-[11px] text-stone-600">방향키 이동 · 드래그 회전 · 휠 확대/축소</div>
+      </div>
+    </div>
+
+    <!-- 상단 우측: 미니맵 -->
+    <div class="fixed top-4 right-4 z-20 glass-panel rounded-xl p-2.5 flex flex-col items-center">
+      <div class="text-[10px] font-semibold text-stone-700 mb-1.5">미니맵 (3개 전시실)</div>
+      <canvas id="minimap-canvas" width="210" height="106" class="rounded-lg bg-stone-900 border border-stone-300"></canvas>
+    </div>
+
+    <!-- 하단 중앙: 역할별 버튼 바 -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 flex-wrap justify-center px-3">
+      <button id="toggle-view-btn" class="glass-panel hover:bg-amber-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-800 transition">
+        🎥 시점 바꾸기 (3인칭)
+      </button>
+      <button id="go-my-slot-btn" class="hidden glass-panel hover:bg-amber-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-amber-800 transition">
+        🖼️ 내 칸으로 이동
+      </button>
+      <button id="teacher-dashboard-btn" class="hidden glass-panel hover:bg-emerald-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-emerald-700 transition">
+        📋 교사 관리 패널
+      </button>
+    </div>
+
+    <!-- 안내 토스트 메시지 -->
+    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-2.5 rounded-full glass-panel text-sm font-semibold text-stone-800 pointer-events-none"></div>
+  </div>
+
+  <!-- ================= 4. 작품 조회 / 업로드 모달 ================= -->
+  <div id="artwork-modal" class="fixed inset-0 z-40 hidden bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl glass-panel p-5 sm:p-7">
+      <div class="flex items-center justify-between border-b border-stone-200 pb-3 mb-4">
+        <h3 id="artwork-modal-title" class="text-xl font-bold gold-text">1번 작품 칸</h3>
+        <button id="close-artwork-modal" class="px-3 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-medium">닫기</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- 이미지 영역 -->
+        <div class="flex flex-col gap-3">
+          <div class="w-full aspect-[4/3] rounded-xl bg-stone-100 border border-stone-300 flex items-center justify-center overflow-hidden relative">
+            <img id="artwork-preview-img" class="hidden max-w-full max-h-full object-contain" alt="작품 사진" />
+            <span id="artwork-empty-hint" class="text-sm text-stone-500">아직 전시된 작품이 없습니다</span>
+          </div>
+          <label id="artwork-upload-label" class="hidden cursor-pointer text-center py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition">
+            📷 사진 업로드
+            <input id="artwork-file-input" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+
+        <!-- 9개 설명 항목 -->
+        <div class="space-y-2.5 text-sm">
+          <div><label class="text-xs font-semibold text-stone-700">제목</label><input id="field-title" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900" /></div>
+          <div><label class="text-xs font-semibold text-stone-700">작가</label><input id="field-artist" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900" /></div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="text-xs font-semibold text-stone-700">만들어진 시기</label><input id="field-year" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900" /></div>
+            <div><label class="text-xs font-semibold text-stone-700">소장처</label><input id="field-collection" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900" /></div>
+          </div>
+          <div><label class="text-xs font-semibold text-stone-700">재료와 용구</label><input id="field-materials" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900" /></div>
+          <div><label class="text-xs font-semibold text-stone-700">주제</label><input id="field-theme" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900" /></div>
+          <div><label class="text-xs font-semibold text-stone-700">표현 방법</label><input id="field-technique" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900" /></div>
+          <div><label class="text-xs font-semibold text-stone-700">작품에 담긴 이야기</label><textarea id="field-story" rows="2" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900"></textarea></div>
+          <div><label class="text-xs font-semibold text-stone-700">나의 감상</label><textarea id="field-impression" rows="2" class="art-field w-full mt-0.5 px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900"></textarea></div>
+        </div>
+      </div>
+
+      <div id="artwork-action-bar" class="hidden mt-5 pt-4 border-t border-stone-200 flex justify-end gap-2">
+        <button id="delete-artwork-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold">삭제</button>
+        <button id="publish-artwork-btn" class="px-6 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold">전시</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 5. 감상평 모달 ================= -->
+  <div id="comment-modal" class="fixed inset-0 z-40 hidden bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl glass-panel p-5">
+      <div class="flex items-center justify-between border-b border-stone-200 pb-3 mb-3">
+        <h3 id="comment-modal-title" class="text-lg font-bold gold-text">1번 작품 감상평</h3>
+        <button id="close-comment-modal" class="px-3 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-medium">닫기</button>
+      </div>
+
+      <div id="comment-list" class="flex-1 overflow-y-auto space-y-2.5 pr-1 mb-4 max-h-72"></div>
+
+      <div class="flex gap-2">
+        <input id="comment-input" type="text" placeholder="따뜻한 감상평을 남겨보세요..." class="flex-1 px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
+        <button id="submit-comment-btn" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold shrink-0">등록</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 6. 교사 관리 패널 모달 ================= -->
+  <div id="teacher-modal" class="fixed inset-0 z-40 hidden bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-4xl max-h-[88vh] flex flex-col rounded-2xl glass-panel p-5">
+      <div class="flex items-center justify-between border-b border-stone-200 pb-3 mb-3">
+        <h3 class="text-xl font-bold gold-text">교사 관리 패널</h3>
+        <button id="close-teacher-modal" class="px-3 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-medium">닫기</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 overflow-y-auto flex-1">
+        <!-- 접속 현황 -->
+        <div class="rounded-xl bg-stone-50 border border-stone-200 p-3">
+          <h4 class="text-sm font-bold text-emerald-700 mb-2">현재 접속 현황 (<span id="online-count">0</span>명)</h4>
+          <div id="online-users-list" class="space-y-1.5 text-xs"></div>
+        </div>
+        <!-- 게시된 작품 목록 -->
+        <div class="rounded-xl bg-stone-50 border border-stone-200 p-3 md:col-span-2">
+          <h4 class="text-sm font-bold text-amber-800 mb-2">전시된 작품 관리 (클릭하여 수정/삭제)</h4>
+          <div id="teacher-artworks-list" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= JavaScript (Three.js + Firebase) ================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, addDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ---------------- 전역 상태 ----------------
+    const TOTAL_SLOTS = 23;
+    const ROOM_W = 54; // 3개 방 전체 가로 폭 (서쪽 -27~-9, 중앙 -9~9, 동쪽 9~27)
+    const ROOM_D = 26;
+    const WALL_H = 8.5;
+
+    const appState = {
+      role: null, // 'teacher' | 'student'
+      number: 1,
+      label: '1번',
+      sessionId: (crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Math.random()),
+      customization: {
+        hat: 'none',
+        topColor: '#3b82f6',
+        bottomType: 'pants',
+        bottomColor: '#334155'
+      },
+      viewMode: 'third', // 'first' | 'third'
+      activeSlot: null,
+      uploadedBase64: null
+    };
+
+    // Firebase 상태 (설정이 없을 경우 로컬 메모리 모드로 자동 동작)
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    let db = null, auth = null, user = null;
+    const artworksData = {}; // { [slotNum]: { image, title, artist, ... } }
+    const commentsData = {}; // { [slotNum]: [ { id, author, text, createdAt } ] }
+    const onlineUsers = {};  // { [sessionId]: { x, z, rotY, label, role, customization } }
+    const otherPlayerMeshes = {};
+    const slotMeshes = {};
+    const interactables = [];
+
+    // ---------------- 유틸리티: 토스트 알림 ----------------
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => box.classList.add('hidden'), 2600);
+    }
+
+    // ---------------- Firebase 비동기 초기화 ----------------
+    async function initFirebaseSafely() {
+      try {
+        const firebaseConfig = {
+          apiKey: "AIzaSyBE06U3Ol01rtYr7kxChhD5JE0Wp8sw1IY",
+          authDomain: "subject-art-ma-v2.firebaseapp.com",
+          projectId: "subject-art-ma-v2",
+          storageBucket: "subject-art-ma-v2.firebasestorage.app",
+          messagingSenderId: "251168376243",
+          appId: "1:251168376243:web:5650c9ef1bd91b1f9577c6"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          user = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          user = cred.user;
+        }
+        startRealtimeListeners();
+      } catch (e) {
+        console.warn('Firebase 초기화 건너뜀 (로컬 모드 동작):', e);
+      }
+    }
+
+    function startRealtimeListeners() {
+      if (!db || !user) return;
+      // 1. 접속자 실시간 동기화
+      onSnapshot(
+        collection(db, 'artifacts', appId, 'public', 'data', 'presence'),
+        (snap) => {
+          const seen = new Set();
+          snap.forEach(d => {
+            const data = d.data();
+            seen.add(d.id);
+            onlineUsers[d.id] = data;
+            if (d.id !== appState.sessionId) updateOtherPlayerMesh(d.id, data);
+          });
+          Object.keys(onlineUsers).forEach(id => {
+            if (!seen.has(id)) {
+              delete onlineUsers[id];
+              if (otherPlayerMeshes[id]) {
+                scene.remove(otherPlayerMeshes[id]);
+                delete otherPlayerMeshes[id];
+              }
+            }
+          });
+          renderTeacherDashboard();
+        },
+        (err) => console.warn('presence listener error:', err)
+      );
+
+      // 2. 작품 실시간 동기화
+      onSnapshot(
+        collection(db, 'artifacts', appId, 'public', 'data', 'artworks'),
+        (snap) => {
+          snap.forEach(d => {
+            const slotNum = parseInt(d.id, 10);
+            artworksData[slotNum] = d.data();
+            applyArtworkTexture(slotNum, d.data().image);
+            updateSlotCardVisibility(slotNum, d.data());
+          });
+          renderTeacherDashboard();
+        },
+        (err) => console.warn('artworks listener error:', err)
+      );
+
+      // 3. 감상평 실시간 동기화
+      onSnapshot(
+        collection(db, 'artifacts', appId, 'public', 'data', 'comments'),
+        (snap) => {
+          Object.keys(commentsData).forEach(k => delete commentsData[k]);
+          snap.forEach(d => {
+            const data = d.data();
+            const s = data.slot;
+            if (!commentsData[s]) commentsData[s] = [];
+            commentsData[s].push({ id: d.id, ...data });
+          });
+          if (appState.activeSlot && !document.getElementById('comment-modal').classList.contains('hidden')) {
+            renderCommentList(appState.activeSlot);
+          }
+        },
+        (err) => console.warn('comments listener error:', err)
+      );
+    }
+
+    // ---------------- 1. 시작 화면 로직 ----------------
+    const passInput = document.getElementById('passphrase-input');
+    const loginErr = document.getElementById('login-error');
+    const loginBtn = document.getElementById('login-btn');
+
+    function handleLogin() {
+      const val = passInput.value.trim();
+      loginErr.textContent = '';
+
+      if (val === '마리모') {
+        appState.role = 'teacher';
+        appState.label = '선생님';
+        document.getElementById('login-screen').classList.add('hidden');
+        enterMuseum();
+      } else if (val === '새싹반') {
+        appState.role = 'student';
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('custom-screen').classList.remove('hidden');
+        initPreviewScene();
+      } else {
+        loginErr.textContent = '비밀문구가 올바르지 않습니다. 다시 입력해주세요.';
+      }
+    }
+
+    loginBtn.addEventListener('click', handleLogin);
+    passInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleLogin();
+    });
+
+    // ---------------- 2. 커스터마이징 UI 및 3D 미리보기 ----------------
+    const numSelect = document.getElementById('student-number-select');
+    for (let i = 1; i <= TOTAL_SLOTS; i++) {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `${i}번`;
+      numSelect.appendChild(opt);
+    }
+    numSelect.addEventListener('change', () => {
+      appState.number = parseInt(numSelect.value, 10);
+      appState.label = `${appState.number}번`;
+      document.getElementById('preview-label').textContent = `${appState.number}번 학생`;
+      rebuildPreviewCharacter();
+    });
+
+    const colorPalette = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#6366f1', '#ec4899', '#f5f5f4', '#334155', '#171717'];
+    function renderColorPresets(containerId, targetPickerId, stateKey) {
+      const box = document.getElementById(containerId);
+      const picker = document.getElementById(targetPickerId);
+      colorPalette.forEach(hex => {
+        const b = document.createElement('button');
+        b.className = 'w-6 h-6 rounded-full border border-white/25 transition hover:scale-110';
+        b.style.backgroundColor = hex;
+        b.addEventListener('click', () => {
+          picker.value = hex;
+          appState.customization[stateKey] = hex;
+          rebuildPreviewCharacter();
+        });
+        box.appendChild(b);
+      });
+      picker.addEventListener('input', () => {
+        appState.customization[stateKey] = picker.value;
+        rebuildPreviewCharacter();
+      });
+    }
+    renderColorPresets('top-color-presets', 'top-color-picker', 'topColor');
+    renderColorPresets('bottom-color-presets', 'bottom-color-picker', 'bottomColor');
+
+    document.querySelectorAll('.hat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.hat-btn').forEach(b => {
+          b.className = 'hat-btn py-2 rounded-xl border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition';
+        });
+        btn.className = 'hat-btn py-2 rounded-xl border border-amber-500 bg-amber-100 text-amber-900 text-xs font-semibold transition';
+        appState.customization.hat = btn.dataset.hat;
+        rebuildPreviewCharacter();
+      });
+    });
+
+    document.querySelectorAll('.bottom-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.bottom-btn').forEach(b => {
+          b.className = 'bottom-btn flex-1 py-2 rounded-xl border border-stone-300 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium';
+        });
+        btn.className = 'bottom-btn flex-1 py-2 rounded-xl border border-amber-500 bg-amber-100 text-amber-900 text-xs font-semibold';
+        appState.customization.bottomType = btn.dataset.bottom;
+        rebuildPreviewCharacter();
+      });
+    });
+
+    document.getElementById('enter-museum-btn').addEventListener('click', () => {
+      document.getElementById('custom-screen').classList.add('hidden');
+      enterMuseum();
+    });
+
+    // 캐릭터 생성 헬퍼 (얼굴 없는 회색 인간)
+    function createLabelSprite(text, bgColor = 'rgba(20,16,12,0.85)', textColor = '#fde68a') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.roundRect(16, 10, 224, 44, 22);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(212,175,55,0.6)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = textColor;
+      ctx.font = 'bold 28px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 33);
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.3, 0.33, 1);
+      return sprite;
+    }
+
+    function buildCharacterMesh(role, label, cust = {}) {
+      const group = new THREE.Group();
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.65 }); // 회색 피부 (얼굴 없음)
+
+      const isTeacher = role === 'teacher';
+      const topColor = isTeacher ? 0x111827 : new THREE.Color(cust.topColor || '#3b82f6');
+      const bottomColor = isTeacher ? 0x0b0f19 : new THREE.Color(cust.bottomColor || '#334155');
+      const bottomType = isTeacher ? 'pants' : (cust.bottomType || 'pants');
+      const hatType = isTeacher ? 'none' : (cust.hat || 'none');
+
+      // 머리
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 24), skinMat);
+      head.position.y = 1.68;
+      head.castShadow = true;
+      group.add(head);
+
+      // 모자
+      if (hatType === 'cone') {
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.45, 20),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.5 })
+        );
+        cone.position.y = 2.1;
+        group.add(cone);
+      } else if (hatType === 'round') {
+        const brim = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.36, 0.36, 0.05, 24),
+          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 })
+        );
+        brim.position.y = 1.88;
+        const cap = new THREE.Mesh(
+          new THREE.SphereGeometry(0.25, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+          new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 })
+        );
+        cap.position.y = 1.88;
+        group.add(brim, cap);
+      } else if (hatType === 'sprout') {
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.02, 0.025, 0.25, 8),
+          new THREE.MeshStandardMaterial({ color: 0x16a34a })
+        );
+        stem.position.y = 2.02;
+        const leaf1 = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 12, 12),
+          new THREE.MeshStandardMaterial({ color: 0x22c55e })
+        );
+        leaf1.scale.set(1.3, 0.4, 0.7);
+        leaf1.position.set(-0.1, 2.14, 0);
+        leaf1.rotation.z = 0.4;
+        const leaf2 = leaf1.clone();
+        leaf2.position.set(0.1, 2.14, 0);
+        leaf2.rotation.z = -0.4;
+        group.add(stem, leaf1, leaf2);
+      }
+
+      // 몸통(상의)
+      const topMat = new THREE.MeshStandardMaterial({ color: topColor, roughness: 0.6 });
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.26, 0.68, 16), topMat);
+      torso.position.y = 1.06;
+      torso.castShadow = true;
+      group.add(torso);
+
+      // 교사 정장 넥타이/셔츠 포인트
+      if (isTeacher) {
+        const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.05), new THREE.MeshStandardMaterial({ color: 0xf3f4f6 }));
+        shirt.position.set(0, 1.24, 0.25);
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.06), new THREE.MeshStandardMaterial({ color: 0xb91c1c }));
+        tie.position.set(0, 1.15, 0.26);
+        group.add(shirt, tie);
+      }
+
+      // 팔 (관절 피벗 그룹)
+      const leftArmPivot = new THREE.Group();
+      leftArmPivot.position.set(-0.37, 1.32, 0);
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(0.37, 1.32, 0);
+
+      const armGeo = new THREE.CylinderGeometry(0.08, 0.07, 0.52, 12);
+      const leftArm = new THREE.Mesh(armGeo, topMat);
+      leftArm.position.y = -0.26;
+      const rightArm = new THREE.Mesh(armGeo, topMat);
+      rightArm.position.y = -0.26;
+
+      const handGeo = new THREE.SphereGeometry(0.075, 12, 12);
+      const leftHand = new THREE.Mesh(handGeo, skinMat);
+      leftHand.position.y = -0.54;
+      const rightHand = new THREE.Mesh(handGeo, skinMat);
+      rightHand.position.y = -0.54;
+
+      leftArmPivot.add(leftArm, leftHand);
+      rightArmPivot.add(rightArm, rightHand);
+      group.add(leftArmPivot, rightArmPivot);
+
+      // 하의 (치마 또는 바지) & 다리 관절 피벗 그룹
+      const botMat = new THREE.MeshStandardMaterial({ color: bottomColor, roughness: 0.7 });
+      const leftLegPivot = new THREE.Group();
+      leftLegPivot.position.set(-0.14, 0.72, 0);
+      const rightLegPivot = new THREE.Group();
+      rightLegPivot.position.set(0.14, 0.72, 0);
+
+      if (bottomType === 'skirt') {
+        const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.42, 0.42, 20), botMat);
+        skirt.position.y = 0.55;
+        group.add(skirt);
+        const legGeo = new THREE.CylinderGeometry(0.075, 0.065, 0.48, 12);
+        const lLeg = new THREE.Mesh(legGeo, skinMat);
+        lLeg.position.y = -0.46;
+        const rLeg = new THREE.Mesh(legGeo, skinMat);
+        rLeg.position.y = -0.46;
+        leftLegPivot.add(lLeg);
+        rightLegPivot.add(rLeg);
+      } else {
+        const legGeo = new THREE.CylinderGeometry(0.11, 0.09, 0.72, 12);
+        const lLeg = new THREE.Mesh(legGeo, botMat);
+        lLeg.position.y = -0.36;
+        const rLeg = new THREE.Mesh(legGeo, botMat);
+        rLeg.position.y = -0.36;
+        leftLegPivot.add(lLeg);
+        rightLegPivot.add(rLeg);
+      }
+      group.add(leftLegPivot, rightLegPivot);
+
+      // 걷기 애니메이션용 참조 저장
+      group.userData.rig = { leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot };
+
+      // 머리 위 이름표
+      const sprite = createLabelSprite(label, isTeacher ? 'rgba(69,10,10,0.9)' : 'rgba(20,16,12,0.88)', isTeacher ? '#fecaca' : '#fde68a');
+      sprite.position.y = 2.45;
+      group.add(sprite);
+
+      return group;
+    }
+
+    let previewScene, previewCam, previewRenderer, previewChar;
+    function initPreviewScene() {
+      const container = document.getElementById('preview-canvas-container');
+      container.innerHTML = '';
+      previewScene = new THREE.Scene();
+      previewCam = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 50);
+      previewCam.position.set(0, 1.5, 4.2);
+      previewCam.lookAt(0, 1.15, 0);
+
+      previewRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      previewRenderer.setSize(container.clientWidth, container.clientHeight);
+      previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(previewRenderer.domElement);
+
+      previewScene.add(new THREE.AmbientLight(0xffffff, 0.65));
+      const dir = new THREE.DirectionalLight(0xfff1d6, 0.9);
+      dir.position.set(3, 5, 4);
+      previewScene.add(dir);
+
+      rebuildPreviewCharacter();
+
+      let dragging = false, lx = 0;
+      previewRenderer.domElement.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; });
+      window.addEventListener('pointerup', () => dragging = false);
+      window.addEventListener('pointermove', (e) => {
+        if (dragging && previewChar) {
+          previewChar.rotation.y += (e.clientX - lx) * 0.015;
+          lx = e.clientX;
+        }
+      });
+
+      function pLoop() {
+        if (document.getElementById('custom-screen').classList.contains('hidden')) return;
+        requestAnimationFrame(pLoop);
+        previewRenderer.render(previewScene, previewCam);
+      }
+      pLoop();
+    }
+
+    function rebuildPreviewCharacter() {
+      if (!previewScene) return;
+      const oldRot = previewChar ? previewChar.rotation.y : 0;
+      if (previewChar) previewScene.remove(previewChar);
+      previewChar = buildCharacterMesh('student', `${appState.number}번`, appState.customization);
+      previewChar.rotation.y = oldRot;
+      previewScene.add(previewChar);
+    }
+
+    // ---------------- 3. 3D 가상 미술관 메인 씬 ----------------
+    let scene, camera, renderer, playerMesh;
+    let playerPos = new THREE.Vector3(0, 0, 5);
+    let playerFacingYaw = Math.PI; // 캐릭터가 실제로 바라보는 방향
+    let walkCycle = 0;
+    let camYaw = Math.PI; // 정면(북쪽 벽) 바라보기
+    let camPitch = 0.18;
+    let camDist = 5.5;
+    let isDragging = false, lastMouseX = 0, lastMouseY = 0;
+    const keys = {};
+    const colliders = []; // { minX, maxX, minZ, maxZ } 충돌 박스 목록
+
+    function enterMuseum() {
+      document.getElementById('museum-screen').classList.remove('hidden');
+      document.getElementById('user-display-name').textContent =
+        appState.role === 'teacher' ? '선생님 (관리자)' : `${appState.number}번 학생`;
+      document.getElementById('role-badge').className =
+        `w-2.5 h-2.5 rounded-full ${appState.role === 'teacher' ? 'bg-rose-400' : 'bg-emerald-400'}`;
+
+      if (appState.role === 'teacher') {
+        document.getElementById('teacher-dashboard-btn').classList.remove('hidden');
+      } else {
+        document.getElementById('go-my-slot-btn').classList.remove('hidden');
+      }
+
+      initMuseumScene();
+      initFirebaseSafely();
+      showToast(`${appState.label}으로 미술관에 입장했습니다!`);
+    }
+
+    // 절차적 텍스처: 회색 에폭시 바닥
+    function createEpoxyFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#a8adb5';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 6000; i++) {
+        const g = 155 + Math.floor(Math.random() * 35);
+        ctx.fillStyle = `rgba(${g},${g+2},${g+5},0.28)`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(10, 6);
+      return tex;
+    }
+
+    // 절차적 텍스처: 황토색 벽 + 금박 장식
+    function createOchreGoldWallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#6f4e2a';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4000; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(90,60,30,0.2)' : 'rgba(130,92,48,0.18)';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
+      }
+      // 금박 웨인스코팅 몰딩
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(18, 22, 476, 468);
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(32, 36, 448, 440);
+      // 하단 금박 허리띠
+      ctx.fillStyle = 'rgba(212, 175, 55, 0.35)';
+      ctx.fillRect(0, 410, 512, 8);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1);
+      return tex;
+    }
+
+    // 빈 작품 칸 안내 텍스처
+    function createFrameSlotCanvas(num) {
+      const c = document.createElement('canvas');
+      c.width = 550;
+      c.height = 410; // 액자 비율(2.75 : 2.05)과 일치
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#241e19';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = 'rgba(212, 175, 55, 0.5)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(14, 14, c.width - 28, c.height - 28);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 54px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${num}번 칸`, c.width / 2, c.height / 2 - 22);
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = '24px "Noto Sans KR", sans-serif';
+      ctx.fillText('클릭하여 작품 보기 / 등록', c.width / 2, c.height / 2 + 40);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // 빈 작품 칸 안내 텍스처
+    function createBadgeTexture(text, bg, fg, width = 256, height = 96) {
+      const c = document.createElement('canvas');
+      c.width = width; c.height = height;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = Math.max(4, Math.round(width * 0.02));
+      ctx.strokeRect(4, 4, width - 8, height - 8);
+      ctx.fillStyle = fg;
+      const fontSize = Math.round(Math.min(width, height) * 0.28);
+      ctx.font = `bold ${fontSize}px "Noto Sans KR", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, width / 2, height / 2);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function updateSlotCardVisibility(slotNum, data) {
+      const slot = slotMeshes[slotNum];
+      if (!slot || !slot.cardBtn) return;
+      const hasDesc = Boolean(
+        data && (
+          (data.title && data.title.trim()) ||
+          (data.artist && data.artist.trim()) ||
+          (data.year && data.year.trim()) ||
+          (data.collection && data.collection.trim()) ||
+          (data.materials && data.materials.trim()) ||
+          (data.theme && data.theme.trim()) ||
+          (data.technique && data.technique.trim()) ||
+          (data.story && data.story.trim()) ||
+          (data.impression && data.impression.trim())
+        )
+      );
+      slot.cardBtn.visible = hasDesc;
+    }
+
+    function initMuseumScene() {
+      const container = document.getElementById('museum-canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x2a241d); // 은은하고 밝은 밤하늘 분위기
+
+      camera = new THREE.PerspectiveCamera(58, container.clientWidth / container.clientHeight, 0.1, 150);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      container.appendChild(renderer.domElement);
+
+      // 밝고 선명한 전시실 분위기 조명
+      scene.add(new THREE.AmbientLight(0xfff8eb, 0.78));
+      const hemi = new THREE.HemisphereLight(0xfff4e0, 0x8b8f96, 0.65);
+      scene.add(hemi);
+
+      buildMuseumArchitecture();
+
+      // 내 캐릭터 생성
+      playerMesh = buildCharacterMesh(appState.role, appState.label, appState.customization);
+      playerMesh.position.copy(playerPos);
+      scene.add(playerMesh);
+
+      // 이벤트 바인딩
+      window.addEventListener('resize', () => {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        keys[e.code] = true;
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      const dom = renderer.domElement;
+      dom.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        isDragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        camYaw -= (e.clientX - lastMouseX) * 0.006;
+        camPitch = Math.max(-0.35, Math.min(0.85, camPitch + (e.clientY - lastMouseY) * 0.005));
+        lastMouseX = e.clientX; lastMouseY = e.clientY;
+      });
+      dom.addEventListener('wheel', (e) => {
+        camDist = Math.max(2.2, Math.min(12, camDist + e.deltaY * 0.005));
+      }, { passive: true });
+
+      // 작품 및 감상평 클릭 Raycasting
+      const raycaster = new THREE.Raycaster();
+      const mouse = new THREE.Vector2();
+      let downX = 0, downY = 0;
+      dom.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; });
+      dom.addEventListener('pointerup', (e) => {
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+        const rect = dom.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObjects(interactables, false);
+        if (hits.length > 0) {
+          const ud = hits[0].object.userData;
+          if (ud.type === 'artwork') openArtworkModal(ud.slot);
+          if (ud.type === 'comment') openCommentModal(ud.slot);
+        }
+      });
+
+      animate();
+    }
+
+    function buildMuseumArchitecture() {
+      colliders.length = 0;
+
+      // 바닥 (회색 에폭시)
+      const floorGeo = new THREE.PlaneGeometry(ROOM_W, ROOM_D);
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: createEpoxyFloorTexture(),
+        roughness: 0.25,
+        metalness: 0.2
+      });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // 벽면 (황토색 + 금박 장식, 천장 없음)
+      const wallTex = createOchreGoldWallTexture();
+      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.75 });
+
+      const addWall = (cx, cz, w, d) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, WALL_H, d), wallMat);
+        mesh.position.set(cx, WALL_H / 2, cz);
+        scene.add(mesh);
+        colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+      };
+
+      // 외벽 4면
+      addWall(0, -ROOM_D / 2, ROOM_W, 0.5);
+      addWall(0, ROOM_D / 2, ROOM_W, 0.5);
+      addWall(-ROOM_W / 2, 0, 0.5, ROOM_D);
+      addWall(ROOM_W / 2, 0, 0.5, ROOM_D);
+
+      // 3개 방을 나누는 내부 칸막이 벽 (중앙에 너비 6m 통로 개방)
+      const divXs = [-9, 9];
+      divXs.forEach(dx => {
+        // 북쪽 분벽 (z: -13 ~ -3, 길이 10)
+        addWall(dx, -8, 0.5, 10);
+        // 남쪽 분벽 (z: 3 ~ 13, 길이 10)
+        addWall(dx, 8, 0.5, 10);
+        // 통로 상단 인방보
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.2, 6), wallMat);
+        beam.position.set(dx, WALL_H - 1.1, 0);
+        scene.add(beam);
+      });
+
+      // 각 방 중앙 관람객 벤치 (의자) + 충돌 박스
+      const benchMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.5 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.7, roughness: 0.3 });
+      [-18, 0, 18].forEach(roomX => {
+        const bw = 4.6, bd = 1.3;
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.22, bd), benchMat);
+        seat.position.set(roomX, 0.6, 0);
+        seat.castShadow = true;
+        scene.add(seat);
+        [-1.8, 1.8].forEach(lx => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.55, 1.0), legMat);
+          leg.position.set(roomX + lx, 0.275, 0);
+          scene.add(leg);
+        });
+        colliders.push({
+          minX: roomX - bw / 2, maxX: roomX + bw / 2,
+          minZ: -bd / 2, maxZ: bd / 2
+        });
+      });
+
+      // 1번 ~ 23번 작품 칸 배치 (중앙 홀 8칸, 서쪽 전시실 7칸, 동쪽 전시실 8칸)
+      const positions = [
+        // 중앙 홀 (북 3, 남 3, 통로 옆 분벽 2 = 8칸)
+        { x: -5, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: 0, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: 5, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: -5, z: ROOM_D / 2 - 0.35, rotY: Math.PI, nx: 0, nz: -1 },
+        { x: 0, z: ROOM_D / 2 - 0.35, rotY: Math.PI, nx: 0, nz: -1 },
+        { x: 5, z: ROOM_D / 2 - 0.35, rotY: Math.PI, nx: 0, nz: -1 },
+        { x: -8.65, z: -8, rotY: Math.PI / 2, nx: 1, nz: 0 },
+        { x: 8.65, z: -8, rotY: -Math.PI / 2, nx: -1, nz: 0 },
+        // 서쪽 전시실 (북 3, 서 2, 남 2 = 7칸)
+        { x: -23, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: -18, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: -13, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: -ROOM_W / 2 + 0.35, z: -4.5, rotY: Math.PI / 2, nx: 1, nz: 0 },
+        { x: -ROOM_W / 2 + 0.35, z: 4.5, rotY: Math.PI / 2, nx: 1, nz: 0 },
+        { x: -21, z: ROOM_D / 2 - 0.35, rotY: Math.PI, nx: 0, nz: -1 },
+        { x: -15, z: ROOM_D / 2 - 0.35, rotY: Math.PI, nx: 0, nz: -1 },
+        // 동쪽 전시실 (북 3, 동 2, 남 3 = 8칸)
+        { x: 13, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: 18, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: 23, z: -ROOM_D / 2 + 0.35, rotY: 0, nx: 0, nz: 1 },
+        { x: ROOM_W / 2 - 0.35, z: -4.5, rotY: -Math.PI / 2, nx: -1, nz: 0 },
+        { x: ROOM_W / 2 - 0.35, z: 4.5, rotY: -Math.PI / 2, nx: -1, nz: 0 },
+        { x: 23, z: ROOM_D / 2 - 0.35, rotY: Math.PI, nx: 0, nz: -1 },
+        { x: 18, z: ROOM_D / 2 - 0.35, rotY: Math.PI, nx: 0, nz: -1 },
+        { x: 13, z: ROOM_D / 2 - 0.35, rotY: Math.PI, nx: 0, nz: -1 }
+      ];
+
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: 0.65, roughness: 0.3 });
+
+      positions.forEach((p, idx) => {
+        const num = idx + 1;
+        const g = new THREE.Group();
+        g.position.set(p.x, 2.8, p.z);
+        g.rotation.y = p.rotY;
+
+        // 금색 액자 틀
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.4, 0.14), frameMat);
+        g.add(frame);
+
+        // 작품 캔버스 영역
+        const artPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.75, 2.05),
+          new THREE.MeshStandardMaterial({ map: createFrameSlotCanvas(num), roughness: 0.6 })
+        );
+        artPlane.position.z = 0.08;
+        artPlane.userData = { type: 'artwork', slot: num };
+        g.add(artPlane);
+        interactables.push(artPlane);
+        // 옆 작품 설명 카드 (축소된 아담한 크기, 초기에는 숨김)
+        const cardBtn = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.52, 0.66),
+          new THREE.MeshStandardMaterial({ map: createBadgeTexture('작품 설명', '#ffffff', '#78350f', 156, 198) })
+        );
+        cardBtn.position.set(1.88, -0.5, 0.08);
+        cardBtn.userData = { type: 'artwork', slot: num };
+        cardBtn.visible = false;
+        g.add(cardBtn);
+        interactables.push(cardBtn);
+
+        // 아래 '감상평' 버튼 판 (비율 1.4 : 0.42 = 280 : 84)
+        const commentBtn = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.4, 0.42),
+          new THREE.MeshStandardMaterial({ map: createBadgeTexture('감상평', '#ffffff', '#78350f', 280, 84) })
+        );
+        commentBtn.position.set(0, -1.52, 0.08);
+        commentBtn.userData = { type: 'comment', slot: num };
+        g.add(commentBtn);
+        interactables.push(commentBtn);
+
+        // 작품 위 벽면에 부착되는 가로로 긴 갤러리 조명(픽처 라이트)
+        const lightFixtureMat = new THREE.MeshStandardMaterial({ color: 0x22201e, metalness: 0.7, roughness: 0.35 });
+        const mountLeft = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.28), lightFixtureMat);
+        mountLeft.position.set(-0.65, 1.48, 0.14);
+        const mountRight = mountLeft.clone();
+        mountRight.position.x = 0.65;
+        g.add(mountLeft, mountRight);
+
+        const lightBar = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.09, 0.14), lightFixtureMat);
+        lightBar.position.set(0, 1.48, 0.3);
+        g.add(lightBar);
+
+        const lightStrip = new THREE.Mesh(
+          new THREE.BoxGeometry(2.15, 0.03, 0.08),
+          new THREE.MeshBasicMaterial({ color: 0xfff3d1 })
+        );
+        lightStrip.position.set(0, 1.43, 0.3);
+        g.add(lightStrip);
+
+        const spot = new THREE.SpotLight(0xfff1d6, 1.35, 9, Math.PI / 2.6, 0.6, 1.2);
+        spot.position.set(0, 1.42, 0.42);
+        spot.target = artPlane;
+        g.add(spot);
+
+        scene.add(g);
+        slotMeshes[num] = {
+          group: g,
+          artPlane,
+          cardBtn,
+          worldPos: new THREE.Vector3(p.x, 0, p.z),
+          normal: new THREE.Vector3(p.nx, 0, p.nz)
+        };
+      });
+    }
+
+    function updateOtherPlayerMesh(id, data) {
+      if (!scene) return;
+      if (!otherPlayerMeshes[id]) {
+        const m = buildCharacterMesh(data.role, data.label, data.customization);
+        scene.add(m);
+        otherPlayerMeshes[id] = m;
+      }
+      const m = otherPlayerMeshes[id];
+      m.position.set(data.x || 0, 0, data.z || 0);
+      m.rotation.y = data.rotY || 0;
+    }
+
+    // ---------------- 미니맵 렌더링 (3개 방 구조 반영) ----------------
+    function drawMinimap() {
+      const c = document.getElementById('minimap-canvas');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(212,175,55,0.6)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(4, 4, w - 8, h - 8);
+
+      const toX = x => ((x + ROOM_W / 2) / ROOM_W) * (w - 16) + 8;
+      const toY = z => ((z + ROOM_D / 2) / ROOM_D) * (h - 16) + 8;
+
+      // 방 사이 칸막이 벽 표시
+      ctx.strokeStyle = 'rgba(212,175,55,0.45)';
+      ctx.lineWidth = 2;
+      [-9, 9].forEach(dx => {
+        ctx.beginPath();
+        ctx.moveTo(toX(dx), toY(-ROOM_D / 2)); ctx.lineTo(toX(dx), toY(-3));
+        ctx.moveTo(toX(dx), toY(3)); ctx.lineTo(toX(dx), toY(ROOM_D / 2));
+        ctx.stroke();
+      });
+
+      // 작품 번호 점
+      Object.keys(slotMeshes).forEach(num => {
+        const p = slotMeshes[num].worldPos;
+        ctx.fillStyle = parseInt(num) === appState.number && appState.role === 'student' ? '#f59e0b' : 'rgba(212,175,55,0.6)';
+        ctx.fillRect(toX(p.x) - 2, toY(p.z) - 2, 4, 4);
+      });
+
+      // 다른 접속자
+      Object.values(onlineUsers).forEach(u => {
+        if (u.sessionId === appState.sessionId) return;
+        ctx.fillStyle = u.role === 'teacher' ? '#f43f5e' : '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(toX(u.x), toY(u.z), 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 내 위치
+      ctx.fillStyle = appState.role === 'teacher' ? '#fb7185' : '#4ade80';
+      ctx.beginPath();
+      ctx.arc(toX(playerPos.x), toY(playerPos.z), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 충돌 검사 헬퍼
+    function isColliding(nx, nz, radius = 0.55) {
+      for (const box of colliders) {
+        if (
+          nx + radius > box.minX &&
+          nx - radius < box.maxX &&
+          nz + radius > box.minZ &&
+          nz - radius < box.maxZ
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // ---------------- 애니메이션 루프 (이동 방향 회전 + 걷기 모션 + 충돌 처리) ----------------
+    let lastSyncTime = 0;
+    function animate(time = 0) {
+      requestAnimationFrame(animate);
+
+      const speed = 0.14;
+      const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+      const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+      const moveVec = new THREE.Vector3(0, 0, 0);
+
+      if (keys['ArrowUp'] || keys['KeyW']) moveVec.add(forward);
+      if (keys['ArrowDown'] || keys['KeyS']) moveVec.sub(forward);
+      if (keys['ArrowLeft'] || keys['KeyA']) moveVec.sub(right);
+      if (keys['ArrowRight'] || keys['KeyD']) moveVec.add(right);
+
+      const moved = moveVec.lengthSq() > 0;
+      if (moved) {
+        moveVec.normalize();
+        const nextX = playerPos.x + moveVec.x * speed;
+        const nextZ = playerPos.z + moveVec.z * speed;
+
+        // X, Z 축 분리 충돌 체크로 벽에 자연스럽게 미끄러지도록 처리
+        if (!isColliding(nextX, playerPos.z)) playerPos.x = nextX;
+        if (!isColliding(playerPos.x, nextZ)) playerPos.z = nextZ;
+
+        // 걷는 방향으로 몸이 부드럽게 회전
+        const targetYaw = Math.atan2(moveVec.x, moveVec.z);
+        let diff = targetYaw - playerFacingYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        playerFacingYaw += diff * 0.2;
+
+        // 다리·팔 걷기 애니메이션
+        walkCycle += 0.22;
+      }
+
+      playerMesh.position.copy(playerPos);
+      playerMesh.rotation.y = playerFacingYaw;
+
+      const rig = playerMesh.userData.rig;
+      if (rig) {
+        const swing = moved ? Math.sin(walkCycle) * 0.55 : 0;
+        rig.leftLegPivot.rotation.x = swing;
+        rig.rightLegPivot.rotation.x = -swing;
+        rig.leftArmPivot.rotation.x = -swing * 0.7;
+        rig.rightArmPivot.rotation.x = swing * 0.7;
+      }
+
+      if (appState.viewMode === 'first') {
+        camera.position.set(playerPos.x, 2.05, playerPos.z);
+        camera.lookAt(
+          playerPos.x - Math.sin(camYaw) * Math.cos(camPitch),
+          2.05 - Math.sin(camPitch),
+          playerPos.z - Math.cos(camYaw) * Math.cos(camPitch)
+        );
+      } else {
+        const offsetX = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+        const offsetY = Math.sin(camPitch) * camDist + 2.35;
+        const offsetZ = Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+        camera.position.set(playerPos.x + offsetX, playerPos.y + offsetY, playerPos.z + offsetZ);
+        camera.lookAt(playerPos.x, playerPos.y + 1.85, playerPos.z);
+      }
+
+      if (moved || time - lastSyncTime > 1200) {
+        syncMyPresence();
+        lastSyncTime = time;
+      }
+
+      drawMinimap();
+      renderer.render(scene, camera);
+    }
+
+    async function syncMyPresence() {
+      if (!db || !user) return;
+      try {
+        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'presence', appState.sessionId);
+        await setDoc(ref, {
+          sessionId: appState.sessionId,
+          role: appState.role,
+          number: appState.number,
+          label: appState.label,
+          customization: appState.customization,
+          x: playerPos.x,
+          z: playerPos.z,
+          rotY: playerFacingYaw,
+          updatedAt: Date.now()
+        });
+      } catch (e) {
+        // 조용히 무시
+      }
+    }
+
+    // 작품 사진이 액자(2.75 x 2.05)에서 늘어나지 않도록 비율을 유지해 그리기
+    function applyArtworkTexture(slotNum, base64Img) {
+      const slot = slotMeshes[slotNum];
+      if (!slot) return;
+      if (!base64Img) {
+        slot.artPlane.material.map = createFrameSlotCanvas(slotNum);
+        slot.artPlane.material.needsUpdate = true;
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = 550;
+        c.height = 410; // 액자 비율(2.75 : 2.05)과 정확히 일치
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#181410';
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        const pad = 12;
+        const maxW = c.width - pad * 2;
+        const maxH = c.height - pad * 2;
+        const ratio = Math.min(maxW / img.width, maxH / img.height);
+        const drawW = img.width * ratio;
+        const drawH = img.height * ratio;
+        const drawX = (c.width - drawW) / 2;
+        const drawY = (c.height - drawH) / 2;
+
+        ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        slot.artPlane.material.map = tex;
+        slot.artPlane.material.needsUpdate = true;
+      };
+      img.src = base64Img;
+    }
+
+    // ---------------- 하단 UI 버튼 동작 ----------------
+    document.getElementById('toggle-view-btn').addEventListener('click', (e) => {
+      appState.viewMode = appState.viewMode === 'third' ? 'first' : 'third';
+      e.target.textContent = appState.viewMode === 'third' ? '🎥 시점 바꾸기 (3인칭)' : '👀 시점 바꾸기 (1인칭)';
+    });
+
+    document.getElementById('go-my-slot-btn').addEventListener('click', () => {
+      const slot = slotMeshes[appState.number];
+      if (!slot) return;
+      playerPos.copy(slot.worldPos).addScaledVector(slot.normal, 4.2);
+      camYaw = Math.atan2(slot.normal.x, slot.normal.z);
+      playerFacingYaw = camYaw + Math.PI;
+      showToast(`${appState.number}번 작품 칸 앞으로 이동했습니다.`);
+    });
+
+    document.getElementById('teacher-dashboard-btn').addEventListener('click', () => {
+      renderTeacherDashboard();
+      document.getElementById('teacher-modal').classList.remove('hidden');
+    });
+    document.getElementById('close-teacher-modal').addEventListener('click', () => {
+      document.getElementById('teacher-modal').classList.add('hidden');
+    });
+
+    // ---------------- 작품 모달 로직 ----------------
+    function openArtworkModal(slotNum) {
+      appState.activeSlot = slotNum;
+      const canEdit = appState.role === 'teacher' || appState.number === slotNum;
+      const data = artworksData[slotNum] || {};
+      appState.uploadedBase64 = data.image || null;
+
+      document.getElementById('artwork-modal-title').textContent = `${slotNum}번 작품 칸`;
+      const img = document.getElementById('artwork-preview-img');
+      const hint = document.getElementById('artwork-empty-hint');
+      if (data.image) {
+        img.src = data.image;
+        img.classList.remove('hidden');
+        hint.classList.add('hidden');
+      } else {
+        img.classList.add('hidden');
+        hint.classList.remove('hidden');
+      }
+
+      const fields = ['title', 'artist', 'year', 'collection', 'materials', 'theme', 'technique', 'story', 'impression'];
+      fields.forEach(f => {
+        const el = document.getElementById(`field-${f}`);
+        el.value = data[f] || '';
+        el.disabled = !canEdit;
+      });
+
+      document.getElementById('artwork-upload-label').classList.toggle('hidden', !canEdit);
+      document.getElementById('artwork-action-bar').classList.toggle('hidden', !canEdit);
+      document.getElementById('artwork-modal').classList.remove('hidden');
+    }
+
+    document.getElementById('close-artwork-modal').addEventListener('click', () => {
+      document.getElementById('artwork-modal').classList.add('hidden');
+    });
+
+    document.getElementById('artwork-file-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 900;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = img.width * scale; c.height = img.height * scale;
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const compressed = c.toDataURL('image/jpeg', 0.8);
+          appState.uploadedBase64 = compressed;
+          const prev = document.getElementById('artwork-preview-img');
+          prev.src = compressed;
+          prev.classList.remove('hidden');
+          document.getElementById('artwork-empty-hint').classList.add('hidden');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('publish-artwork-btn').addEventListener('click', async () => {
+      const slotNum = appState.activeSlot;
+      const payload = {
+        slot: slotNum,
+        image: appState.uploadedBase64 || null,
+        title: document.getElementById('field-title').value.trim(),
+        artist: document.getElementById('field-artist').value.trim(),
+        year: document.getElementById('field-year').value.trim(),
+        collection: document.getElementById('field-collection').value.trim(),
+        materials: document.getElementById('field-materials').value.trim(),
+        theme: document.getElementById('field-theme').value.trim(),
+        technique: document.getElementById('field-technique').value.trim(),
+        story: document.getElementById('field-story').value.trim(),
+        impression: document.getElementById('field-impression').value.trim(),
+        updatedAt: Date.now()
+      };
+      artworksData[slotNum] = payload;
+      applyArtworkTexture(slotNum, payload.image);
+      updateSlotCardVisibility(slotNum, payload);
+
+      if (db && user) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'artworks', String(slotNum)), payload);
+        } catch (e) { console.warn(e); }
+      }
+      document.getElementById('artwork-modal').classList.add('hidden');
+      showToast(`${slotNum}번 작품이 전시되었습니다!`);
+    });
+
+    document.getElementById('delete-artwork-btn').addEventListener('click', async () => {
+      const slotNum = appState.activeSlot;
+      delete artworksData[slotNum];
+      applyArtworkTexture(slotNum, null);
+      updateSlotCardVisibility(slotNum, null);
+      if (db && user) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'artworks', String(slotNum)));
+        } catch (e) { console.warn(e); }
+      }
+      document.getElementById('artwork-modal').classList.add('hidden');
+      showToast(`${slotNum}번 작품이 삭제되었습니다.`);
+    });
+
+    // ---------------- 감상평 모달 로직 ----------------
+    function openCommentModal(slotNum) {
+      appState.activeSlot = slotNum;
+      document.getElementById('comment-modal-title').textContent = `${slotNum}번 작품 감상평`;
+      renderCommentList(slotNum);
+      document.getElementById('comment-modal').classList.remove('hidden');
+    }
+
+    document.getElementById('close-comment-modal').addEventListener('click', () => {
+      document.getElementById('comment-modal').classList.add('hidden');
+    });
+
+    function renderCommentList(slotNum) {
+      const list = document.getElementById('comment-list');
+      list.innerHTML = '';
+      const arr = commentsData[slotNum] || [];
+      if (arr.length === 0) {
+        list.innerHTML = '<div class="text-xs text-stone-500 text-center py-6">아직 감상평이 없습니다. 첫 감상평을 남겨주세요!</div>';
+        return;
+      }
+      arr.forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-sm';
+        div.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-bold text-amber-800">${c.author}</span>
+            ${appState.role === 'teacher' ? `<button data-del-id="${c.id}" class="text-[11px] text-rose-600 hover:underline">삭제</button>` : ''}
+          </div>
+          <p class="text-stone-800 text-xs sm:text-sm">${c.text}</p>
+        `;
+        const delBtn = div.querySelector('[data-del-id]');
+        if (delBtn) {
+          delBtn.addEventListener('click', async () => {
+            commentsData[slotNum] = commentsData[slotNum].filter(x => x.id !== c.id);
+            renderCommentList(slotNum);
+            if (db && user) {
+              try {
+                await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'comments', c.id));
+              } catch (e) { console.warn(e); }
+            }
+          });
+        }
+        list.appendChild(div);
+      });
+    }
+
+    document.getElementById('submit-comment-btn').addEventListener('click', async () => {
+      const input = document.getElementById('comment-input');
+      const text = input.value.trim();
+      if (!text) return;
+      const slotNum = appState.activeSlot;
+      const entry = {
+        slot: slotNum,
+        author: appState.label,
+        text,
+        createdAt: Date.now()
+      };
+      if (db && user) {
+        try {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'comments'), entry);
+        } catch (e) {
+          if (!commentsData[slotNum]) commentsData[slotNum] = [];
+          commentsData[slotNum].push({ id: String(Date.now()), ...entry });
+        }
+      } else {
+        if (!commentsData[slotNum]) commentsData[slotNum] = [];
+        commentsData[slotNum].push({ id: String(Date.now()), ...entry });
+      }
+      input.value = '';
+      renderCommentList(slotNum);
+    });
+
+    // ---------------- 교사 관리 패널 렌더링 ----------------
+    function renderTeacherDashboard() {
+      const list = document.getElementById('online-users-list');
+      const users = Object.values(onlineUsers);
+      document.getElementById('online-count').textContent = Math.max(1, users.length);
+      list.innerHTML = '';
+      if (users.length === 0) {
+        list.innerHTML = `<div class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-stone-800 font-medium">${appState.label} (나)</div>`;
+      } else {
+        users.forEach(u => {
+          const d = document.createElement('div');
+          d.className = 'px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 flex items-center justify-between text-stone-800';
+          d.innerHTML = `<span>${u.label}</span><span class="text-[10px] font-semibold ${u.role === 'teacher' ? 'text-rose-600' : 'text-sky-600'}">${u.role === 'teacher' ? '교사' : '학생'}</span>`;
+          list.appendChild(d);
+        });
+      }
+
+      const artBox = document.getElementById('teacher-artworks-list');
+      artBox.innerHTML = '';
+      for (let i = 1; i <= TOTAL_SLOTS; i++) {
+        const a = artworksData[i];
+        const b = document.createElement('button');
+        b.className = `p-2 rounded-lg border text-left transition ${a ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-white border-stone-200 text-stone-400'}`;
+        b.innerHTML = `<div class="font-bold">${i}번 칸</div><div class="truncate text-[11px]">${a && a.title ? a.title : '비어 있음'}</div>`;
+        b.addEventListener('click', () => {
+          document.getElementById('teacher-modal').classList.add('hidden');
+          openArtworkModal(i);
+        });
+        artBox.appendChild(b);
+      }
+    }
+  </script>
+</body>
+</html>
